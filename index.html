@@ -235,7 +235,7 @@
 <body>
 
 <div class="topbar">
-  <h1>📒 פנקס מכירות</h1>
+  <h1>📒 פנקס מכירות <span style="font-size:11px;opacity:.7;font-weight:400">· גרסה 2026.11.10-b</span></h1>
   <div class="date-today" id="todayLabel"></div>
 </div>
 
@@ -339,7 +339,7 @@
 
     <div class="card">
       <h2>📌 לקוחות קבועים (משלוח קבוע)</h2>
-      <div style="font-size:12px;color:var(--muted);margin-bottom:10px">הגדר פעם אחת: יום, כמות ומוצר. המערכת תזכיר לך מה להביא ומתי.</div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px">רשימה קבועה: לאיזה יום, מה הכמות והמוצר. את המכירה עצמה תוסיף ידנית.</div>
       <div id="fixedList"></div>
       <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">
         <label>שם הלקוח</label>
@@ -512,6 +512,17 @@
 
   <!-- GROWTH VIEW -->
   <section class="view" id="view-growth">
+    <div class="card">
+      <h2>📦 מכירות לפי סוג עסקה</h2>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px">כל העסקאות מאותו סוג מצטרפות יחד: למשל 10 עסקאות של 3 = 30 יחידות בחבילה</div>
+      <div class="seg" id="packSeg" style="margin-bottom:12px">
+        <button data-p="w0" class="active" onclick="setPackPeriod('w0')">השבוע</button>
+        <button data-p="w1" onclick="setPackPeriod('w1')">שבוע שעבר</button>
+        <button data-p="m0" onclick="setPackPeriod('m0')">החודש</button>
+      </div>
+      <div id="packReport"></div>
+    </div>
+
     <div class="card">
       <h2>🎯 יעד רווח חודשי</h2>
       <div id="targetBox"></div>
@@ -707,7 +718,7 @@ function switchTab(name){
   if(name==='cal') renderCalendar();
   if(name==='reports'){ renderReport(); renderDeliveries(); renderFixed(); }
   if(name==='inv'){ renderInventory(); renderStockDays(); renderSupplierCards(); renderCalSummary(); renderUnsold(); }
-  if(name==='growth'){ renderGrowth(); renderTarget(); renderMonthChart(); renderSensitivity(); }
+  if(name==='growth'){ renderGrowth(); renderTarget(); renderMonthChart(); renderSensitivity(); renderPackReport(); }
 }
 
 /* ---------- Add sale ---------- */
@@ -2055,6 +2066,66 @@ function renderUnsold(){
   box.innerHTML = rows || '<div class="empty-state">אין מלאי שלא נמכר כרגע</div>';
 }
 
+/* ---------- Packs vs singles report ---------- */
+const DEFAULT_TIERS = [
+  {name:'בודדים (1-2)', from:1, to:2},
+  {name:'חבילה של 3', from:3, to:3},
+  {name:'חבילה של 5', from:5, to:5},
+  {name:'בינוני (4, 6-19)', from:4, to:19},
+  {name:'מעל 19', from:20, to:69},
+  {name:'מעל 70', from:70, to:99},
+  {name:'מעל 100', from:100, to:999999}
+];
+const tiers = DEFAULT_TIERS;
+let packPeriod = 'w0';
+function tierOf(qty){
+  const t = tiers.find(t=>qty>=Number(t.from) && qty<=Number(t.to));
+  return t ? t.name : 'אחר';
+}
+function monthRange(k){
+  const d = new Date(); const y = d.getFullYear(); const m = d.getMonth()-k;
+  return {start: localISO(new Date(y,m,1)), end: localISO(new Date(y,m+1,0))};
+}
+function periodRange(p){
+  if(p==='w0') return weekRangeBack(0);
+  if(p==='w1') return weekRangeBack(1);
+  return monthRange(0);
+}
+function setPackPeriod(p){
+  packPeriod = p;
+  document.querySelectorAll('#packSeg button').forEach(b=>b.classList.toggle('active', b.dataset.p===p));
+  renderPackReport();
+}
+function renderPackReport(){
+  const box = document.getElementById('packReport');
+  if(!box) return;
+  const r = periodRange(packPeriod);
+  const list = sales.filter(s=>s.date>=r.start && s.date<=r.end);
+  const groups = {};
+  list.forEach(s=>{
+    const name = tierOf(s.qty);
+    const g = groups[name] = groups[name] || {deals:0, units:0, revenue:0, cost:0};
+    g.deals++; g.units += s.qty; g.revenue += s.qty*s.price; g.cost += s.qty*(s.cost||0);
+  });
+  const order = [...tiers.map(t=>t.name), 'אחר'];
+  let total = {deals:0, units:0, revenue:0, cost:0};
+  const rows = order.filter(n=>groups[n]).map(n=>{
+    const g = groups[n];
+    total.deals+=g.deals; total.units+=g.units; total.revenue+=g.revenue; total.cost+=g.cost;
+    const profit = g.revenue-g.cost;
+    const perUnit = g.units ? g.revenue/g.units : 0;
+    return `<div class="compare-item" style="display:block">
+      <div style="display:flex;justify-content:space-between;font-weight:700"><span>${n}</span><span>${fmtMoney(g.revenue)}</span></div>
+      <div class="compare-nums">${g.deals} עסקאות · ${g.units} יח׳ · ממוצע ${fmtMoney(perUnit)} ליחידה</div>
+      <div style="font-size:13px;margin-top:2px">רווח: <b style="color:${profit>=0?'var(--profit)':'var(--red)'}">${fmtMoney(profit)}</b>${g.cost===0 ? ' <span style="color:var(--muted)">(אין עלות רשומה)</span>' : ` · ${fmtMoney(g.units ? profit/g.units : 0)} ליחידה`}</div>
+    </div>`;
+  }).join('');
+  const totProfit = total.revenue-total.cost;
+  box.innerHTML = rows
+    ? rows + `<div style="margin-top:12px;padding:10px;background:var(--paper);border-radius:10px;font-size:13px">
+        סה״כ: ${total.deals} עסקאות · ${total.units} יח׳ · הכנסה ${fmtMoney(total.revenue)} · רווח ${fmtMoney(totProfit)}</div>`
+    : `<div class="empty-state">אין מכירות בתקופה הזו</div>`;
+}
 /* init */
 renderCalendar();
 renderReport();
@@ -2165,6 +2236,7 @@ function renderDeliveries(){
 document.getElementById('invDate').value = todayISO();
 renderCalSummary();
 renderUnsold();
+renderPackReport();
 if(needsLock()) showLock();
 </script>
 </body>
