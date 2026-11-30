@@ -2324,7 +2324,7 @@ function renderWholesale(){
         ${c.orders.slice().sort((a,b)=>a.date<b.date?1:-1).map(o=>`
           <div class="compare-item">
             <div>
-              <div class="report-name">${o.product} · ${o.qty} יח׳ · <span style="color:var(--accent-dark)">סך הכל מהלקוח ${fmtMoney(o.qty*o.clientPrice)}</span></div>
+              <div class="report-name">${o.product} · ${o.qty} יח׳ · <span style="color:${o.paid ? '#1f8a4c' : '#d32f2f'};font-weight:800">סך הכל מהלקוח ${fmtMoney(o.qty*o.clientPrice)}${o.paid ? ' ✓ שולם' : ' · לא שולם'}</span></div>
               <div class="compare-nums">${fmtDateHe(o.date)} · ללקוח ${fmtMoney(o.clientPrice)} · לספק ${fmtMoney(o.supplierPrice)} · רווח ${fmtMoney(o.qty*(o.clientPrice-o.supplierPrice))}${o.note ? ` · ${o.note}` : ''}</div>
             </div>
             <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">
