@@ -593,6 +593,51 @@
     </div>
   </section>
 
+  <!-- WHOLESALE (dropshipping): fully separate from retail, stock and reports -->
+  <section class="view" id="view-wh">
+    <div class="card">
+      <h2>🚚 הזמנת סיטונאות חדשה</h2>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px">ההזמנה לא נכנסת למלאי, לא למכירות הרגילות ולא לדוחות שלהן. הספק שולח ישירות ללקוח, ואתה מרוויח את ההפרש.</div>
+      <label>תאריך</label>
+      <input type="date" id="whDate">
+      <label>לקוח סיטונאי</label>
+      <input type="text" id="whClient" list="whClientList" placeholder="שם הלקוח">
+      <datalist id="whClientList"></datalist>
+      <label>מוצר</label>
+      <input type="text" id="whProduct" placeholder="שם המוצר">
+      <div class="row2">
+        <div><label>כמות</label><input type="number" id="whQty" min="0" step="1" inputmode="numeric" placeholder="0" oninput="whPreviewUpdate()"></div>
+        <div><label>מחיר ללקוח (₪)</label><input type="number" id="whClientPrice" min="0" step="0.1" inputmode="decimal" placeholder="0" oninput="whPreviewUpdate()"></div>
+      </div>
+      <label>מחיר ספק ליחידה (₪)</label>
+      <input type="number" id="whSupPrice" min="0" step="0.1" inputmode="decimal" placeholder="0" oninput="whPreviewUpdate()">
+      <label>הערה <span style="color:#9AA69F">— אופציונלי</span></label>
+      <input type="text" id="whNote" placeholder="למשל: משלוח לחברה X">
+      <div class="total-preview two-line" style="margin-top:12px" id="whPreview">
+        <div class="line"><span>סה״כ ללקוח</span><span>₪0</span></div>
+        <div class="line muted"><span>סה״כ לספק</span><span>₪0</span></div>
+        <div class="line profit"><span>רווח להזמנה</span><span>₪0</span></div>
+      </div>
+      <button class="btn-primary" onclick="addWhOrder()">שמור הזמנה</button>
+    </div>
+
+    <div class="card">
+      <h2>📊 סיכום סיטונאות</h2>
+      <div class="seg" id="whSeg" style="margin-bottom:12px">
+        <button data-p="w0" class="active" onclick="setWhPeriod('w0')">השבוע</button>
+        <button data-p="w1" onclick="setWhPeriod('w1')">שבוע שעבר</button>
+        <button data-p="m0" onclick="setWhPeriod('m0')">החודש</button>
+        <button data-p="all" onclick="setWhPeriod('all')">הכל</button>
+      </div>
+      <div id="whSummary"></div>
+    </div>
+
+    <div class="card">
+      <h2>👥 לקוחות סיטונאיים</h2>
+      <div id="whClients"></div>
+    </div>
+  </section>
+
 </main>
 
 <div class="tabbar">
@@ -613,6 +658,10 @@
     <span id="invBadge" style="display:none;position:absolute;top:2px;right:28%;width:9px;height:9px;border-radius:50%;background:var(--red);border:1.5px solid var(--paper-2)"></span>
     <svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10" stroke-linecap="round"/></svg>
     מלאי
+  </button>
+  <button class="tab-btn" data-view="wh" onclick="switchTab('wh')">
+    <svg viewBox="0 0 24 24"><path d="M2 7h11v9H2zM13 10h4l3 3v3h-7" stroke-linejoin="round"/><circle cx="6" cy="17.5" r="1.7"/><circle cx="17" cy="17.5" r="1.7"/></svg>
+    סיטונאות
   </button>
   <button class="tab-btn" data-view="growth" onclick="switchTab('growth')">
     <svg viewBox="0 0 24 24"><path d="M4 16l5-6 4 4 7-9" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 5h6v6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -719,6 +768,7 @@ function switchTab(name){
   if(name==='reports'){ renderReport(); renderDeliveries(); renderFixed(); }
   if(name==='inv'){ renderInventory(); renderStockDays(); renderSupplierCards(); renderCalSummary(); renderUnsold(); }
   if(name==='growth'){ renderGrowth(); renderTarget(); renderMonthChart(); renderSensitivity(); renderPackReport(); }
+  if(name==='wh'){ renderWholesale(); }
 }
 
 /* ---------- Add sale ---------- */
@@ -2126,6 +2176,121 @@ function renderPackReport(){
         סה״כ: ${total.deals} עסקאות · ${total.units} יח׳ · הכנסה ${fmtMoney(total.revenue)} · רווח ${fmtMoney(totProfit)}</div>`
     : `<div class="empty-state">אין מכירות בתקופה הזו</div>`;
 }
+/* ---------- Wholesale (dropshipping): separate module ---------- */
+const WH_ORDERS_KEY = 'wh_orders_v1';
+let whOrders = (()=>{ try{ return JSON.parse(localStorage.getItem(WH_ORDERS_KEY)||'[]'); }catch(e){ return []; } })();
+function saveWhOrders(){ localStorage.setItem(WH_ORDERS_KEY, JSON.stringify(whOrders)); }
+let whPeriod = 'w0';
+
+function whPreviewUpdate(){
+  const q = parseFloat(document.getElementById('whQty').value)||0;
+  const cp = parseFloat(document.getElementById('whClientPrice').value)||0;
+  const sp = parseFloat(document.getElementById('whSupPrice').value)||0;
+  const rows = document.querySelectorAll('#whPreview .line span:last-child');
+  rows[0].textContent = fmtMoney(q*cp);
+  rows[1].textContent = fmtMoney(q*sp);
+  rows[2].textContent = fmtMoney(q*(cp-sp));
+}
+function addWhOrder(){
+  const date = document.getElementById('whDate').value || todayISO();
+  const client = document.getElementById('whClient').value.trim();
+  const product = document.getElementById('whProduct').value.trim();
+  const qty = parseFloat(document.getElementById('whQty').value);
+  const cp = parseFloat(document.getElementById('whClientPrice').value);
+  const sp = parseFloat(document.getElementById('whSupPrice').value);
+  const note = document.getElementById('whNote').value.trim();
+  if(!client){ toast('נא להזין שם לקוח'); return; }
+  if(!product){ toast('נא להזין מוצר'); return; }
+  if(!qty || qty<=0){ toast('נא להזין כמות'); return; }
+  if(isNaN(cp) || cp<0){ toast('נא להזין מחיר ללקוח'); return; }
+  if(isNaN(sp) || sp<0){ toast('נא להזין מחיר ספק'); return; }
+  whOrders.push({id:uid(), date, client, product, qty, clientPrice:cp, supplierPrice:sp, note, paid:false});
+  saveWhOrders();
+  ['whClient','whProduct','whQty','whClientPrice','whSupPrice','whNote'].forEach(id=>document.getElementById(id).value='');
+  whPreviewUpdate();
+  renderWholesale();
+  toast('ההזמנה נשמרה ✓');
+}
+function delWhOrder(id){
+  if(!confirm('למחוק את ההזמנה?')) return;
+  whOrders = whOrders.filter(o=>o.id!==id);
+  saveWhOrders();
+  renderWholesale();
+}
+function toggleWhPaid(id){
+  const o = whOrders.find(x=>x.id===id);
+  if(!o) return;
+  o.paid = !o.paid;
+  saveWhOrders();
+  renderWholesale();
+}
+function setWhPeriod(p){
+  whPeriod = p;
+  document.querySelectorAll('#whSeg button').forEach(b=>b.classList.toggle('active', b.dataset.p===p));
+  renderWholesale();
+}
+function whRange(p){
+  const d = new Date(); const y = d.getFullYear(), m = d.getMonth();
+  if(p==='all') return {start:'0000-00-00', end:'9999-12-31'};
+  if(p==='m0') return {start: localISO(new Date(y,m,1)), end: localISO(new Date(y,m+1,0))};
+  const back = p==='w1' ? 1 : 0;
+  const base = new Date(y, m, d.getDate() - d.getDay() - 7*back);
+  return {start: localISO(base), end: localISO(new Date(base.getFullYear(), base.getMonth(), base.getDate()+6))};
+}
+function renderWholesale(){
+  // datalist of known wholesale clients
+  const names = [...new Set(whOrders.map(o=>o.client))];
+  document.getElementById('whClientList').innerHTML = names.map(n=>`<option value="${n}">`).join('');
+  if(!document.getElementById('whDate').value) document.getElementById('whDate').value = todayISO();
+
+  // summary for the selected period
+  const r = whRange(whPeriod);
+  const list = whOrders.filter(o=>o.date>=r.start && o.date<=r.end);
+  const units = list.reduce((a,o)=>a+o.qty,0);
+  const revenue = list.reduce((a,o)=>a+o.qty*o.clientPrice,0);
+  const supplier = list.reduce((a,o)=>a+o.qty*o.supplierPrice,0);
+  const margin = revenue - supplier;
+  document.getElementById('whSummary').innerHTML = list.length ? `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div class="summary-box"><div class="num">${list.length}</div><div class="lbl">הזמנות · ${units} יח׳</div></div>
+      <div class="summary-box"><div class="num">${fmtMoney(revenue)}</div><div class="lbl">סה״כ ללקוחות</div></div>
+      <div class="summary-box"><div class="num">${fmtMoney(supplier)}</div><div class="lbl">סה״כ לספקים</div></div>
+      <div class="summary-box is-profit"><div class="num">${fmtMoney(margin)}</div><div class="lbl">רווח גזור · ${fmtMoney(units?margin/units:0)} ליחידה</div></div>
+    </div>` : `<div class="empty-state">אין הזמנות בתקופה הזו</div>`;
+
+  // one card per client
+  const byClient = {};
+  whOrders.forEach(o=>{
+    const c = byClient[o.client] = byClient[o.client] || {name:o.client, orders:[], margin:0, unpaid:0};
+    c.orders.push(o);
+    const m = o.qty*(o.clientPrice-o.supplierPrice);
+    c.margin += m;
+    if(!o.paid) c.unpaid += o.qty*o.clientPrice;
+  });
+  const clients = Object.values(byClient).sort((a,b)=>b.margin-a.margin);
+  document.getElementById('whClients').innerHTML = clients.length ? clients.map(c=>`
+    <div style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div><div style="font-weight:700">${c.name}</div>
+          <div style="font-size:12.5px;color:var(--muted)">${c.orders.length} הזמנות${c.unpaid>0 ? ` · <span style="color:var(--red)">לא שולם ${fmtMoney(c.unpaid)}</span>` : ' · הכל שולם'}</div></div>
+        <div style="text-align:left"><div style="font-weight:800;color:var(--profit)">${fmtMoney(c.margin)}</div><div style="font-size:11px;color:var(--muted)">רווח גזור</div></div>
+      </div>
+      <details style="margin-top:8px"><summary style="cursor:pointer;color:var(--accent-dark)">הזמנות</summary>
+        ${c.orders.slice().sort((a,b)=>a.date<b.date?1:-1).map(o=>`
+          <div class="compare-item">
+            <div>
+              <div class="report-name">${o.product} · ${o.qty} יח׳</div>
+              <div class="compare-nums">${fmtDateHe(o.date)} · ללקוח ${fmtMoney(o.clientPrice)} · לספק ${fmtMoney(o.supplierPrice)} · רווח ${fmtMoney(o.qty*(o.clientPrice-o.supplierPrice))}${o.note ? ` · ${o.note}` : ''}</div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">
+              <button class="btn-secondary" style="padding:3px 8px;font-size:11.5px" onclick="toggleWhPaid('${o.id}')">${o.paid ? '✓ שולם' : 'סמן ששולם'}</button>
+              <button class="del-btn" onclick="delWhOrder('${o.id}')">✕</button>
+            </div>
+          </div>`).join('')}
+      </details>
+    </div>`).join('') : `<div class="empty-state">עדיין אין הזמנות סיטונאות</div>`;
+}
+
 /* init */
 renderCalendar();
 renderReport();
@@ -2237,6 +2402,7 @@ document.getElementById('invDate').value = todayISO();
 renderCalSummary();
 renderUnsold();
 renderPackReport();
+renderWholesale();
 if(needsLock()) showLock();
 </script>
 </body>
