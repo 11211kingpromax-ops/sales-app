@@ -2313,7 +2313,11 @@ function renderWholesale(){
         <div><div style="font-weight:700">${c.name}</div>
           <div style="font-size:12.5px;color:var(--muted)">${c.orders.length} הזמנות</div>
           <div style="font-size:13px;margin-top:4px">סה״כ מהלקוח: <b>${fmtMoney(c.total)}</b></div>
-          <div style="font-size:12.5px">נלקח: <b style="color:var(--profit)">${fmtMoney(c.received)}</b>${c.unpaid>0 ? ` · <span style="color:var(--red)">נשאר לגבות ${fmtMoney(c.unpaid)}</span>` : ' · הכל שולם'}</div></div>
+          <div style="font-size:12.5px">נלקח: <b style="color:#1d6fd6">${fmtMoney(c.received)}</b></div>
+          ${c.unpaid>0
+            ? `<div style="margin-top:6px;padding:6px 10px;border-radius:10px;background:#fdecec;border:1px solid #f5b5b5;color:#d32f2f;font-weight:800;font-size:13.5px">🔴 חוב פתוח: ${fmtMoney(c.unpaid)}</div>`
+            : `<div style="font-size:12.5px;color:#1f8a4c;font-weight:700;margin-top:4px">✓ הכל שולם</div>`}
+        </div>
         <div style="text-align:left"><div style="font-weight:800;color:var(--profit)">${fmtMoney(c.margin)}</div><div style="font-size:11px;color:var(--muted)">רווח גזור</div></div>
       </div>
       <details style="margin-top:8px"><summary style="cursor:pointer;color:var(--accent-dark)">הזמנות</summary>
