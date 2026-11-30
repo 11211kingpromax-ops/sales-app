@@ -2299,25 +2299,28 @@ function renderWholesale(){
   // one card per client
   const byClient = {};
   whOrders.forEach(o=>{
-    const c = byClient[o.client] = byClient[o.client] || {name:o.client, orders:[], margin:0, unpaid:0};
+    const c = byClient[o.client] = byClient[o.client] || {name:o.client, orders:[], margin:0, unpaid:0, total:0, received:0};
     c.orders.push(o);
-    const m = o.qty*(o.clientPrice-o.supplierPrice);
-    c.margin += m;
-    if(!o.paid) c.unpaid += o.qty*o.clientPrice;
+    const amount = o.qty*o.clientPrice;
+    c.margin += o.qty*(o.clientPrice-o.supplierPrice);
+    c.total += amount;
+    if(o.paid) c.received += amount; else c.unpaid += amount;
   });
   const clients = Object.values(byClient).sort((a,b)=>b.margin-a.margin);
   document.getElementById('whClients').innerHTML = clients.length ? clients.map(c=>`
     <div style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <div><div style="font-weight:700">${c.name}</div>
-          <div style="font-size:12.5px;color:var(--muted)">${c.orders.length} הזמנות${c.unpaid>0 ? ` · <span style="color:var(--red)">לא שולם ${fmtMoney(c.unpaid)}</span>` : ' · הכל שולם'}</div></div>
+          <div style="font-size:12.5px;color:var(--muted)">${c.orders.length} הזמנות</div>
+          <div style="font-size:13px;margin-top:4px">סה״כ מהלקוח: <b>${fmtMoney(c.total)}</b></div>
+          <div style="font-size:12.5px">נלקח: <b style="color:var(--profit)">${fmtMoney(c.received)}</b>${c.unpaid>0 ? ` · <span style="color:var(--red)">נשאר לגבות ${fmtMoney(c.unpaid)}</span>` : ' · הכל שולם'}</div></div>
         <div style="text-align:left"><div style="font-weight:800;color:var(--profit)">${fmtMoney(c.margin)}</div><div style="font-size:11px;color:var(--muted)">רווח גזור</div></div>
       </div>
       <details style="margin-top:8px"><summary style="cursor:pointer;color:var(--accent-dark)">הזמנות</summary>
         ${c.orders.slice().sort((a,b)=>a.date<b.date?1:-1).map(o=>`
           <div class="compare-item">
             <div>
-              <div class="report-name">${o.product} · ${o.qty} יח׳</div>
+              <div class="report-name">${o.product} · ${o.qty} יח׳ · <span style="color:var(--accent-dark)">סך הכל מהלקוח ${fmtMoney(o.qty*o.clientPrice)}</span></div>
               <div class="compare-nums">${fmtDateHe(o.date)} · ללקוח ${fmtMoney(o.clientPrice)} · לספק ${fmtMoney(o.supplierPrice)} · רווח ${fmtMoney(o.qty*(o.clientPrice-o.supplierPrice))}${o.note ? ` · ${o.note}` : ''}</div>
             </div>
             <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">
