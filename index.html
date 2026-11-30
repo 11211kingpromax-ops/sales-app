@@ -596,7 +596,7 @@
   <!-- WHOLESALE (dropshipping): fully separate from retail, stock and reports -->
   <section class="view" id="view-wh">
     <div class="card">
-      <h2>🚚 הזמנת סיטונאות חדשה</h2>
+      <h2 id="whFormTitle">🚚 הזמנת סיטונאות חדשה</h2>
       <div style="font-size:12px;color:var(--muted);margin-bottom:10px">ההזמנה לא נכנסת למלאי, לא למכירות הרגילות ולא לדוחות שלהן. הספק שולח ישירות ללקוח, ואתה מרוויח את ההפרש.</div>
       <label>תאריך</label>
       <input type="date" id="whDate">
@@ -618,7 +618,8 @@
         <div class="line muted"><span>סה״כ לספק</span><span>₪0</span></div>
         <div class="line profit"><span>רווח להזמנה</span><span>₪0</span></div>
       </div>
-      <button class="btn-primary" onclick="addWhOrder()">שמור הזמנה</button>
+      <button class="btn-primary" id="whSaveBtn" onclick="addWhOrder()">שמור הזמנה</button>
+      <button class="btn-secondary" id="whCancelBtn" style="width:100%;margin-top:8px;display:none" onclick="cancelWhEdit()">ביטול עריכה</button>
     </div>
 
     <div class="card">
@@ -2204,12 +2205,49 @@ function addWhOrder(){
   if(!qty || qty<=0){ toast('נא להזין כמות'); return; }
   if(isNaN(cp) || cp<0){ toast('נא להזין מחיר ללקוח'); return; }
   if(isNaN(sp) || sp<0){ toast('נא להזין מחיר ספק'); return; }
+  if(whEditingId){
+    const o = whOrders.find(x=>x.id===whEditingId);
+    if(o) Object.assign(o, {date, client, product, qty, clientPrice:cp, supplierPrice:sp, note});
+    saveWhOrders();
+    cancelWhEdit();
+    renderWholesale();
+    toast('ההזמנה עודכנה ✓');
+    return;
+  }
   whOrders.push({id:uid(), date, client, product, qty, clientPrice:cp, supplierPrice:sp, note, paid:false});
   saveWhOrders();
   ['whClient','whProduct','whQty','whClientPrice','whSupPrice','whNote'].forEach(id=>document.getElementById(id).value='');
   whPreviewUpdate();
   renderWholesale();
   toast('ההזמנה נשמרה ✓');
+}
+let whEditingId = null;
+function startWhEdit(id){
+  const o = whOrders.find(x=>x.id===id);
+  if(!o) return;
+  whEditingId = id;
+  document.getElementById('whDate').value = o.date;
+  document.getElementById('whClient').value = o.client;
+  document.getElementById('whProduct').value = o.product;
+  document.getElementById('whQty').value = o.qty;
+  document.getElementById('whClientPrice').value = o.clientPrice;
+  document.getElementById('whSupPrice').value = o.supplierPrice;
+  document.getElementById('whNote').value = o.note || '';
+  whPreviewUpdate();
+  document.getElementById('whFormTitle').textContent = '✎ עריכת הזמנה';
+  document.getElementById('whSaveBtn').textContent = 'עדכון הזמנה';
+  document.getElementById('whCancelBtn').style.display = 'block';
+  switchTab('wh');
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+function cancelWhEdit(){
+  whEditingId = null;
+  ['whClient','whProduct','whQty','whClientPrice','whSupPrice','whNote'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('whDate').value = todayISO();
+  document.getElementById('whFormTitle').textContent = '🚚 הזמנת סיטונאות חדשה';
+  document.getElementById('whSaveBtn').textContent = 'שמור הזמנה';
+  document.getElementById('whCancelBtn').style.display = 'none';
+  whPreviewUpdate();
 }
 function delWhOrder(id){
   if(!confirm('למחוק את ההזמנה?')) return;
@@ -2284,6 +2322,7 @@ function renderWholesale(){
             </div>
             <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">
               <button class="btn-secondary" style="padding:3px 8px;font-size:11.5px" onclick="toggleWhPaid('${o.id}')">${o.paid ? '✓ שולם' : 'סמן ששולם'}</button>
+              <button class="btn-secondary" style="padding:3px 8px;font-size:11.5px" onclick="startWhEdit('${o.id}')">✎ ערוך</button>
               <button class="del-btn" onclick="delWhOrder('${o.id}')">✕</button>
             </div>
           </div>`).join('')}
