@@ -2255,6 +2255,13 @@ function delWhOrder(id){
   saveWhOrders();
   renderWholesale();
 }
+function toggleWhSupPaid(id){
+  const o = whOrders.find(x=>x.id===id);
+  if(!o) return;
+  o.supplierPaid = !o.supplierPaid;
+  saveWhOrders();
+  renderWholesale();
+}
 function toggleWhPaid(id){
   const o = whOrders.find(x=>x.id===id);
   if(!o) return;
@@ -2288,13 +2295,15 @@ function renderWholesale(){
   const revenue = list.reduce((a,o)=>a+o.qty*o.clientPrice,0);
   const supplier = list.reduce((a,o)=>a+o.qty*o.supplierPrice,0);
   const margin = revenue - supplier;
+  const supOwedAll = whOrders.filter(o=>!o.supplierPaid).reduce((a,o)=>a+o.qty*o.supplierPrice,0);
+  const supBox = `<div style="margin-top:10px;padding:10px 12px;border-radius:12px;background:#fff4e5;border:1px solid #f5c98a;color:#b45309;font-weight:800">🟠 חייב לספקים על הסחורה: ${fmtMoney(supOwedAll)}</div>`;
   document.getElementById('whSummary').innerHTML = list.length ? `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
       <div class="summary-box"><div class="num">${list.length}</div><div class="lbl">הזמנות · ${units} יח׳</div></div>
       <div class="summary-box"><div class="num">${fmtMoney(revenue)}</div><div class="lbl">סה״כ ללקוחות</div></div>
       <div class="summary-box"><div class="num">${fmtMoney(supplier)}</div><div class="lbl">סה״כ לספקים</div></div>
       <div class="summary-box is-profit"><div class="num">${fmtMoney(margin)}</div><div class="lbl">רווח גזור · ${fmtMoney(units?margin/units:0)} ליחידה</div></div>
-    </div>` : `<div class="empty-state">אין הזמנות בתקופה הזו</div>`;
+    </div>${supBox}` : `<div class="empty-state">אין הזמנות בתקופה הזו</div>${supBox}`;
 
   // one card per client
   const byClient = {};
@@ -2305,6 +2314,7 @@ function renderWholesale(){
     c.margin += o.qty*(o.clientPrice-o.supplierPrice);
     c.total += amount;
     if(o.paid) c.received += amount; else c.unpaid += amount;
+    if(!o.supplierPaid) c.supOwed = (c.supOwed||0) + o.qty*o.supplierPrice;
   });
   const clients = Object.values(byClient).sort((a,b)=>b.margin-a.margin);
   document.getElementById('whClients').innerHTML = clients.length ? clients.map(c=>`
@@ -2317,6 +2327,7 @@ function renderWholesale(){
           ${c.unpaid>0
             ? `<div style="margin-top:6px;padding:6px 10px;border-radius:10px;background:#fdecec;border:1px solid #f5b5b5;color:#d32f2f;font-weight:800;font-size:13.5px">🔴 חוב פתוח: ${fmtMoney(c.unpaid)}</div>`
             : `<div style="font-size:12.5px;color:#1f8a4c;font-weight:700;margin-top:4px">✓ הכל שולם</div>`}
+          ${c.supOwed>0 ? `<div style="margin-top:6px;font-size:12.5px;color:#b45309;font-weight:700">🟠 חייב לספק על הסחורה: ${fmtMoney(c.supOwed)}</div>` : ''}
         </div>
         <div style="text-align:left"><div style="font-weight:800;color:var(--profit)">${fmtMoney(c.margin)}</div><div style="font-size:11px;color:var(--muted)">רווח גזור</div></div>
       </div>
@@ -2329,6 +2340,7 @@ function renderWholesale(){
             </div>
             <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">
               <button class="btn-secondary" style="padding:3px 8px;font-size:11.5px" onclick="toggleWhPaid('${o.id}')">${o.paid ? '✓ שולם' : 'סמן ששולם'}</button>
+              <button class="btn-secondary" style="padding:3px 8px;font-size:11.5px;${o.supplierPaid ? '' : 'color:#b45309;border-color:#f5c98a'}" onclick="toggleWhSupPaid('${o.id}')">${o.supplierPaid ? '✓ שולם לספק' : 'לא שולם לספק'}</button>
               <button class="btn-secondary" style="padding:3px 8px;font-size:11.5px" onclick="startWhEdit('${o.id}')">✎ ערוך</button>
               <button class="del-btn" onclick="delWhOrder('${o.id}')">✕</button>
             </div>
